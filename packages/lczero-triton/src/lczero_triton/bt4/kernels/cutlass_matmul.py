@@ -42,7 +42,9 @@ _STATIC_SHARED_LIMIT = 48 * 1024
 _DYNAMIC_SHARED_LIMIT = 99 * 1024
 _NVCC = Path(os.environ.get("CUDA_HOME", "/usr/local/cuda-12.9")) / "bin" / "nvcc"
 
-CUTLASS_INCLUDE = Path.home() / "spsa" / "cutlass" / "include"
+CUTLASS_INCLUDE = Path(
+    os.environ.get("LC0EX_CUTLASS_INCLUDE", Path.home() / "spsa" / "cutlass" / "include")
+)
 
 _TYPES_TEMPLATE = """\
 #include <cutlass/cutlass.h>

@@ -28,6 +28,8 @@ from lczero_triton.bt4._childq import (
     read_childq_head,
 )
 from lczero_triton.bt4._format import (
+    SCORE_COUNT,
+    has_score_head,
     normalize_network,
     validate_network_format,
 )
@@ -439,6 +441,8 @@ def _fingerprint_network(
         ("weights.value_heads.winner.ip1_val_b", target_winner.ip1_val_b),
         ("weights.value_heads.winner.ip2_val_w", target_winner.ip2_val_w),
         ("weights.value_heads.winner.ip2_val_b", target_winner.ip2_val_b),
+        ("weights.value_heads.winner.ip_val_cat_w", target_winner.ip_val_cat_w),
+        ("weights.value_heads.winner.ip_val_cat_b", target_winner.ip_val_cat_b),
     ):
         add(path, layer)
     return fingerprint, layers
@@ -1694,7 +1698,8 @@ def _value_head(
     body_width: int,
     winner: net_pb2.Weights.ValueHead,
 ) -> None:
-    """Build the selected winner WDL branch."""
+    """Build the selected winner branch: its WDL, or its reset mobility scores."""
+    scores = has_score_head(winner)
     _dense_output_head(
         context,
         body,
@@ -1703,12 +1708,12 @@ def _value_head(
         embed_bias=winner.ip_val_b,
         dense1_weight=winner.ip1_val_w,
         dense1_bias=winner.ip1_val_b,
-        dense2_weight=winner.ip2_val_w,
-        dense2_bias=winner.ip2_val_b,
+        dense2_weight=winner.ip_val_cat_w if scores else winner.ip2_val_w,
+        dense2_bias=winner.ip_val_cat_b if scores else winner.ip2_val_b,
         prefix="/value",
         path="weights.value_heads.winner",
-        output_name="/output/wdl",
-        output_width=3,
+        output_name="/output/scores" if scores else "/output/wdl",
+        output_width=SCORE_COUNT if scores else 3,
         final_activation="none",
     )
 
@@ -1960,6 +1965,8 @@ def _dense_output_head(  # noqa: PLR0913
     final_activation: Literal["none", "relu"],
 ) -> None:
     """Build a per-square embedding followed by two flattened dense layers."""
+    # The scores are the categorical outputs of the value head.
+    value_output = "ip_val_cat" if output_width == SCORE_COUNT else "ip2_val"
     embed_weights, embed_width = _matrix_f16(
         context,
         embed_weight,
@@ -1995,13 +2002,13 @@ def _dense_output_head(  # noqa: PLR0913
         dense2_weight,
         input_width=hidden_width,
         name=_q1.d1_name(f"{prefix}/dense2/matmul/w") if value_d1 else f"{prefix}/dense2/matmul/w",
-        path=f"{path}.{'ip2_val_w' if prefix == '/value' else 'ip2_mov_w'}",
+        path=f"{path}.{f'{value_output}_w' if prefix == '/value' else 'ip2_mov_w'}",
     )
     result_bias = _vector_f16(
         context,
         dense2_bias,
         name=_q1.d1_name(f"{prefix}/dense2/add/w") if value_d1 else f"{prefix}/dense2/add/w",
-        path=f"{path}.{'ip2_val_b' if prefix == '/value' else 'ip2_mov_b'}",
+        path=f"{path}.{f'{value_output}_b' if prefix == '/value' else 'ip2_mov_b'}",
     )
     output = context.builder.buffer(
         name=output_name,

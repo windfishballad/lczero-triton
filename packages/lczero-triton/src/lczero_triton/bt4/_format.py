@@ -7,6 +7,7 @@ from google.protobuf.message import DecodeError
 from lc0ex.proto import net_pb2
 
 _WEIGHT_MAGIC = 0x1C0
+SCORE_COUNT = 25
 
 
 class NetworkFormatError(ValueError):
@@ -227,6 +228,14 @@ def _has_policy_computation(policy: net_pb2.Weights.PolicyHead) -> bool:
             "ip4_pol_w",
         )
     )
+
+
+def has_score_head(value: net_pb2.Weights.ValueHead) -> bool:
+    """Return whether the head predicts the 25 reset mobility scores.
+
+    They are its categorical outputs, and lc0 then uses them instead of the WDL.
+    """
+    return len(value.ip_val_cat_b.params) == SCORE_COUNT * 2  # FP16 or LINEAR16
 
 
 def _has_value_computation(value: net_pb2.Weights.ValueHead) -> bool:

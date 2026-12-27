@@ -8,6 +8,7 @@ from lc0ex.proto import net_pb2
 from lczero_triton.bt4._format import (
     NetworkFormatError,
     load_network,
+    has_score_head,
     normalize_network,
     validate_network_format,
 )
@@ -170,3 +171,13 @@ def test_validate_network_rejects_absent_moves_left_computation() -> None:
 
     with pytest.raises(NetworkFormatError, match="moves-left computation"):
         validate_network_format(network)
+
+
+def test_score_head_is_25_categorical_outputs() -> None:
+    """Only the 25 reset mobility scores replace the WDL output."""
+    winner = net_pb2.Weights.ValueHead()
+    assert not has_score_head(winner)
+    winner.ip_val_cat_b.params = bytes(2 * 32)
+    assert not has_score_head(winner)
+    winner.ip_val_cat_b.params = bytes(2 * 25)
+    assert has_score_head(winner)
